@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Particle Tunnel</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; overflow: hidden; width: 100vw; height: 100vh; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+window.addEventListener('resize', () => {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+});
+
+const NUM_PARTICLES = 2000;
+const TUNNEL_RADIUS = 280;
+const TUNNEL_DEPTH = 2000;
+const FOV = 400;
+
+const particles = [];
+
+function randomColor() {
+  const colors = [
+    [180, 255, 200],   // vert clair
+    [100, 220, 160],   // vert menthe
+    [220, 255, 220],   // blanc-vert
+    [160, 255, 180],   // vert pâle
+    [255, 255, 240],   // blanc chaud
+    [200, 255, 210],   // vert blanc
+    [140, 200, 180],   // cyan-vert
+    [255, 240, 200],   // doré pâle
+  ];
+  return colors[Math.floor(Math.random() * colors.length)];
+}
+
+function createParticle() {
+  const angle = Math.random() * Math.PI * 2;
+  const radiusVariance = (Math.random() - 0.5) * 80;
+  const r = TUNNEL_RADIUS + radiusVariance;
+  const z = Math.random() * TUNNEL_DEPTH;
+  const color = randomColor();
+  const size = Math.random() * 2 + 0.3;
+
+  return {
+    angle,
+    r,
+    z,
+    color,
+    size,
+    // drift léger pour que les particules bougent légèrement
+    angleDrift: (Math.random() - 0.5) * 0.002,
+  };
+}
+
+for (let i = 0; i < NUM_PARTICLES; i++) {
+  particles.push(createParticle());
+}
+
+let time = 0;
+
+// Mouvement de caméra : ondulation douce pour simuler le voyage
+let camX = 0;
+let camY = 0;
+let camAngle = 0;
+
+function project(x, y, z) {
+  const scale = FOV / (z + 1);
+  const sx = (x * scale) + canvas.width / 2;
+  const sy = (y * scale) + canvas.height / 2;
+  return { sx, sy, scale };
+}
+
+function draw() {
+  // Fond noir avec légère traîne pour effet de flou de vitesse
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  time += 0.016;
+
+  // Oscillation de la caméra pour sentiment d'immersion
+  camX = Math.sin(time * 0.3) * 30;
+  camY = Math.cos(time * 0.2) * 20;
+  camAngle = Math.sin(time * 0.15) * 0.08;
+
+  // Vitesse d'avancement dans le tunnel
+  const speed = 6;
+
+  // Trier les particules par Z décroissant pour le rendu correct
+  particles.sort((a, b) => b.z - a.z);
+
+  for (let p of particles) {
+    // Avancer la particule vers la caméra
+    p.z -= speed;
+    p.angle += p.angleDrift;
+
+    // Recycler la particule à la fin du tunnel
+    if (p.z < 1) {
+      p.z = TUNNEL_DEPTH;
+      p.angle = Math.random() * Math.PI * 2;
+      const radiusVariance = (Math.random() - 0.5) * 80;
+      p.r = TUNNEL_RADIUS + radiusVariance;
+      p.color = randomColor();
+      p.size = Math.random() * 2 + 0.3;
+    }
+
+    // Position 3D dans le tunnel (cylindre)
+    const worldX = Math.cos(p.angle) * p.r - camX;
+    const worldY = Math.sin(p.angle) * p.r - camY;
+
+    // Rotation de caméra légère
+    const rx = worldX * Math.cos(camAngle) - worldY * Math.sin(camAngle);
+    const ry = worldX * Math.sin(camAngle) + worldY * Math.cos(camAngle);
+
+    const { sx, sy, scale } = project(rx, ry, p.z);
+
+    // Ne pas dessiner ce qui est hors écran
+    if (sx < -50 || sx > canvas.width + 50 || sy < -50 || sy > canvas.height + 50) continue;
+
+    const depth = p.z / TUNNEL_DEPTH;
+    const alpha = Math.min(1, (1 - depth) * 1.5);
+    const particleSize = p.size * scale * 0.5;
+
+    const [r, g, b] = p.color;
+
+    // Effet de traîne (streak) selon la vitesse
+    const streakLength = Math.max(1, (1 - depth) * 18 * (speed / 6));
+
+    // Projeter le point précédent pour la traîne
+    const prevZ = p.z + streakLength * 3;
+    const prevScale = FOV / (prevZ + 1);
+    const psx = (rx * prevScale) + canvas.width / 2;
+    const psy = (ry * prevScale) + canvas.height / 2;
+
+    // Dessiner la traîne
+    const grad = ctx.createLinearGradient(psx, psy, sx, sy);
+    grad.addColorStop(0, `rgba(${r},${g},${b},0)`);
+    grad.addColorStop(1, `rgba(${r},${g},${b},${alpha.toFixed(2)})`);
+
+    ctx.beginPath();
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = Math.max(0.3, particleSize);
+    ctx.moveTo(psx, psy);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+
+    // Point lumineux au bout de la traîne
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(0.4, particleSize * 0.8), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+    ctx.fill();
+  }
+
+  // Lueur centrale au fond du tunnel (vanishing point)
+  const glow = ctx.createRadialGradient(
+    canvas.width / 2, canvas.height / 2, 0,
+    canvas.width / 2, canvas.height / 2, 120
+  );
+  glow.addColorStop(0, 'rgba(120,255,180,0.07)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
