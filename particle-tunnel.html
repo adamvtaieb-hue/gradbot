@@ -24,10 +24,10 @@ window.addEventListener('resize', () => {
   canvas.height = window.innerHeight;
 });
 
-const NUM_PARTICLES = 2000;
-const TUNNEL_RADIUS = 280;
-const TUNNEL_DEPTH = 2000;
-const FOV = 400;
+const NUM_PARTICLES = 3500;
+const TUNNEL_RADIUS = 220;
+const TUNNEL_DEPTH = 1800;
+const FOV = 350;
 
 const particles = [];
 
@@ -84,7 +84,7 @@ function project(x, y, z) {
 
 function draw() {
   // Fond noir avec légère traîne pour effet de flou de vitesse
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   time += 0.016;
@@ -135,29 +135,20 @@ function draw() {
     const [r, g, b] = p.color;
 
     // Effet de traîne (streak) selon la vitesse
-    const streakLength = Math.max(1, (1 - depth) * 18 * (speed / 6));
+    const dotRadius = Math.max(0.4, particleSize * 1.2);
 
-    // Projeter le point précédent pour la traîne
-    const prevZ = p.z + streakLength * 3;
-    const prevScale = FOV / (prevZ + 1);
-    const psx = (rx * prevScale) + canvas.width / 2;
-    const psy = (ry * prevScale) + canvas.height / 2;
-
-    // Dessiner la traîne
-    const grad = ctx.createLinearGradient(psx, psy, sx, sy);
-    grad.addColorStop(0, `rgba(${r},${g},${b},0)`);
-    grad.addColorStop(1, `rgba(${r},${g},${b},${alpha.toFixed(2)})`);
-
+    // Lueur douce autour du point
+    const glowGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, dotRadius * 3.5);
+    glowGrad.addColorStop(0, `rgba(${r},${g},${b},${(alpha * 0.5).toFixed(2)})`);
+    glowGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
     ctx.beginPath();
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = Math.max(0.3, particleSize);
-    ctx.moveTo(psx, psy);
-    ctx.lineTo(sx, sy);
-    ctx.stroke();
+    ctx.arc(sx, sy, dotRadius * 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = glowGrad;
+    ctx.fill();
 
-    // Point lumineux au bout de la traîne
+    // Point rond solide
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(0.4, particleSize * 0.8), 0, Math.PI * 2);
+    ctx.arc(sx, sy, dotRadius, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
     ctx.fill();
   }
